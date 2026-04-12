@@ -1,0 +1,533 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =====================
+// ENUMS
+// =====================
+
+enum Role {
+  MEMBER
+  INSTRUCTOR
+  ADMIN
+  OWNER
+}
+
+enum RiderLevel {
+  BEGINNER
+  NOVICE
+  INTERMEDIATE
+  ADVANCED
+  PROFESSIONAL
+}
+
+enum MembershipType {
+  STANDARD
+  PREMIUM
+  JUNIOR
+  CORPORATE
+}
+
+enum LessonCategory {
+  PRIVATE
+  GROUP
+  JUMPING
+  DRESSAGE
+  WESTERN
+  HACKING
+  ASSESSMENT
+  CLINIC
+}
+
+enum SlotStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+  POSTPONED
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+  REFUNDED
+}
+
+enum PaymentMethod {
+  ONLINE
+  PACKAGE
+  VOUCHER
+  CASH
+  COMPLIMENTARY
+}
+
+enum WaitlistStatus {
+  WAITING
+  NOTIFIED
+  BOOKED
+  EXPIRED
+  REMOVED
+}
+
+enum VoucherStatus {
+  ACTIVE
+  PARTIALLY_USED
+  FULLY_USED
+  EXPIRED
+  CANCELLED
+}
+
+enum EmailType {
+  BOOKING_CONFIRMATION
+  BOOKING_REMINDER_24H
+  BOOKING_REMINDER_2H
+  BOOKING_CANCELLATION
+  WAITLIST_NOTIFICATION
+  PAYMENT_RECEIPT
+  PACKAGE_PURCHASE
+  VOUCHER_GIFT
+  WELCOME
+  PASSWORD_RESET
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  FAILED
+  BOUNCED
+}
+
+// =====================
+// AUTH & USERS
+// =====================
+
+model User {
+  id             String     @id @default(cuid())
+  email          String     @unique
+  emailVerified  DateTime?
+  hashedPassword String?
+  name           String?
+  phone          String?
+  avatarUrl      String?
+  role           Role       @default(MEMBER)
+  riderLevel     RiderLevel @default(BEGINNER)
+  isActive       Boolean    @default(true)
+  deletedAt      DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  member        Member?
+  instructor    Instructor?
+  waivers       Waiver[]
+  notifications NotificationPreference?
+  auditActions  AuditLog[]             @relation("AuditActor")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// =====================
+// MEMBER PROFILE
+// =====================
+
+model Member {
+  id             String         @id @default(cuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id])
+  emergencyName  String?
+  emergencyPhone String?
+  dateOfBirth    DateTime?
+  notes          String?
+  membershipType MembershipType @default(STANDARD)
+  memberSince    DateTime       @default(now())
+
+  bookings        Booking[]
+  waitlistEntries WaitlistEntry[]
+  packages        MemberPackage[]
+  vouchersOwned   GiftVoucher[]   @relation("VoucherOwner")
+  vouchersGifted  GiftVoucher[]   @relation("VoucherGifter")
+}
+
+// =====================
+// INSTRUCTOR
+// =====================
+
+model Instructor {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  bio             String?
+  qualifications  String[]
+  specialisms     String[]
+  profilePhotoUrl String?
+  isActive        Boolean  @default(true)
+
+  lessonTemplates LessonTemplate[]
+  lessonSlots     LessonSlot[]
+  bookings        Booking[]
+}
+
+// =====================
+// HORSES & PONIES
+// =====================
+
+model Horse {
+  id               String     @id @default(cuid())
+  name             String
+  breed            String?
+  colour           String?
+  heightCm         Int?
+  dateOfBirth      DateTime?
+  profilePhotoUrl  String?
+  description      String?
+  suitableFor      RiderLevel[]
+  maxRiderWeightKg Int?
+  isActive         Boolean    @default(true)
+  deletedAt        DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  slotAssignments    HorseSlotAssignment[]
+  bookingAssignments BookingHorseAssignment[]
+}
+
+// =====================
+// LESSON TYPES
+// =====================
+
+model LessonType {
+  id              String         @id @default(cuid())
+  name            String
+  description     String?
+  durationMinutes Int
+  maxRiders       Int            @default(1)
+  minRiders       Int            @default(1)
+  priceInPence    Int
+  allowedLevels   RiderLevel[]
+  lessonCategory  LessonCategory
+  isActive        Boolean        @default(true)
+
+  templates LessonTemplate[]
+  slots     LessonSlot[]
+  packages  LessonPackage[]
+}
+
+// =====================
+// LESSON SCHEDULING
+// =====================
+
+model LessonTemplate {
+  id              String     @id @default(cuid())
+  lessonTypeId    String
+  lessonType      LessonType @relation(fields: [lessonTypeId], references: [id])
+  instructorId    String
+  instructor      Instructor @relation(fields: [instructorId], references: [id])
+  rrule           String?
+  startTime       String
+  durationMinutes Int
+  validFrom       DateTime
+  validUntil      DateTime?
+  isActive        Boolean    @default(true)
+
+  slots LessonSlot[]
+}
+
+model LessonSlot {
+  id               String          @id @default(cuid())
+  templateId       String?
+  template         LessonTemplate? @relation(fields: [templateId], references: [id])
+  lessonTypeId     String
+  lessonType       LessonType      @relation(fields: [lessonTypeId], references: [id])
+  instructorId     String
+  instructor       Instructor      @relation(fields: [instructorId], references: [id])
+  startDateTime    DateTime
+  endDateTime      DateTime
+  status           SlotStatus      @default(SCHEDULED)
+  cancellationNote String?
+  maxRiders        Int
+  priceInPence     Int
+  notes            String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  bookings         Booking[]
+  waitlist         WaitlistEntry[]
+  horseAssignments HorseSlotAssignment[]
+}
+
+model HorseSlotAssignment {
+  id      String     @id @default(cuid())
+  slotId  String
+  slot    LessonSlot @relation(fields: [slotId], references: [id])
+  horseId String
+  horse   Horse      @relation(fields: [horseId], references: [id])
+
+  @@unique([slotId, horseId])
+}
+
+// =====================
+// BOOKINGS
+// =====================
+
+model Booking {
+  id           String        @id @default(cuid())
+  bookingRef   String        @unique @default(cuid())
+  memberId     String
+  member       Member        @relation(fields: [memberId], references: [id])
+  slotId       String
+  slot         LessonSlot    @relation(fields: [slotId], references: [id])
+  instructorId String?
+  instructor   Instructor?   @relation(fields: [instructorId], references: [id])
+  status       BookingStatus @default(PENDING_PAYMENT)
+
+  amountInPence         Int
+  paymentMethod         PaymentMethod @default(ONLINE)
+  stripePaymentIntentId String?       @unique
+  stripeChargeId        String?
+  paidAt                DateTime?
+
+  packageUsageId String?
+  packageUsage   PackageUsage? @relation(fields: [packageUsageId], references: [id])
+
+  voucherId       String?
+  voucher         GiftVoucher? @relation(fields: [voucherId], references: [id])
+  discountInPence Int          @default(0)
+
+  cancelledAt        DateTime?
+  cancellationReason String?
+  cancelledBy        String?
+  refundInPence      Int?
+  refundedAt         DateTime?
+  stripeRefundId     String?
+
+  waiverId String?
+  waiver   Waiver? @relation(fields: [waiverId], references: [id])
+
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  horseAssignment BookingHorseAssignment?
+}
+
+model BookingHorseAssignment {
+  id        String  @id @default(cuid())
+  bookingId String  @unique
+  booking   Booking @relation(fields: [bookingId], references: [id])
+  horseId   String
+  horse     Horse   @relation(fields: [horseId], references: [id])
+}
+
+// =====================
+// WAITLIST
+// =====================
+
+model WaitlistEntry {
+  id         String         @id @default(cuid())
+  slotId     String
+  slot       LessonSlot     @relation(fields: [slotId], references: [id])
+  memberId   String
+  member     Member         @relation(fields: [memberId], references: [id])
+  position   Int
+  notifiedAt DateTime?
+  expiresAt  DateTime?
+  status     WaitlistStatus @default(WAITING)
+  createdAt  DateTime       @default(now())
+
+  @@unique([slotId, memberId])
+}
+
+// =====================
+// PACKAGES / BUNDLES
+// =====================
+
+model LessonPackage {
+  id           String      @id @default(cuid())
+  name         String
+  description  String?
+  lessonTypeId String?
+  lessonType   LessonType? @relation(fields: [lessonTypeId], references: [id])
+  lessonCount  Int
+  priceInPence Int
+  validityDays Int         @default(365)
+  isActive     Boolean     @default(true)
+
+  memberPackages MemberPackage[]
+}
+
+model MemberPackage {
+  id                    String        @id @default(cuid())
+  memberId              String
+  member                Member        @relation(fields: [memberId], references: [id])
+  packageId             String
+  package               LessonPackage @relation(fields: [packageId], references: [id])
+  lessonsRemaining      Int
+  lessonsTotal          Int
+  purchasedAt           DateTime      @default(now())
+  expiresAt             DateTime
+  stripePaymentIntentId String?
+  paidAt                DateTime?
+
+  usages PackageUsage[]
+}
+
+model PackageUsage {
+  id              String        @id @default(cuid())
+  memberPackageId String
+  memberPackage   MemberPackage @relation(fields: [memberPackageId], references: [id])
+  usedAt          DateTime      @default(now())
+
+  bookings Booking[]
+}
+
+// =====================
+// GIFT VOUCHERS
+// =====================
+
+model GiftVoucher {
+  id                    String        @id @default(cuid())
+  code                  String        @unique
+  valueInPence          Int
+  remainingInPence      Int
+  purchasedByMemberId   String?
+  purchasedBy           Member?       @relation("VoucherGifter", fields: [purchasedByMemberId], references: [id])
+  assignedToMemberId    String?
+  assignedTo            Member?       @relation("VoucherOwner", fields: [assignedToMemberId], references: [id])
+  recipientEmail        String?
+  recipientName         String?
+  stripePaymentIntentId String?
+  purchasedAt           DateTime      @default(now())
+  expiresAt             DateTime
+  redeemedAt            DateTime?
+  status                VoucherStatus @default(ACTIVE)
+
+  bookingsUsedOn Booking[]
+}
+
+// =====================
+// WAIVERS
+// =====================
+
+model WaiverTemplate {
+  id        String   @id @default(cuid())
+  title     String
+  content   String   @db.Text
+  version   Int      @default(1)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  waivers Waiver[]
+}
+
+model Waiver {
+  id            String         @id @default(cuid())
+  templateId    String
+  template      WaiverTemplate @relation(fields: [templateId], references: [id])
+  userId        String
+  user          User           @relation(fields: [userId], references: [id])
+  signedAt      DateTime       @default(now())
+  ipAddress     String?
+  signatureData String?
+  pdfUrl        String?
+
+  bookings Booking[]
+}
+
+// =====================
+// NOTIFICATIONS
+// =====================
+
+model NotificationPreference {
+  id                       String  @id @default(cuid())
+  userId                   String  @unique
+  user                     User    @relation(fields: [userId], references: [id])
+  emailBookingConfirmation Boolean @default(true)
+  emailReminder24h         Boolean @default(true)
+  emailReminder2h          Boolean @default(true)
+  emailCancellation        Boolean @default(true)
+  emailWaitlistAvailable   Boolean @default(true)
+  emailReceiptPayment      Boolean @default(true)
+  emailNewsletter          Boolean @default(false)
+}
+
+model EmailLog {
+  id        String      @id @default(cuid())
+  toEmail   String
+  subject   String
+  type      EmailType
+  status    EmailStatus @default(QUEUED)
+  resendId  String?
+  sentAt    DateTime?
+  error     String?
+  createdAt DateTime    @default(now())
+  bookingId String?
+  userId    String?
+}
+
+// =====================
+// SETTINGS
+// =====================
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+// =====================
+// AUDIT LOG
+// =====================
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+}
