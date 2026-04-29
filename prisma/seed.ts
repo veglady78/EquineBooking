@@ -318,12 +318,54 @@ async function main() {
   }
   console.log("✅ Default settings created");
 
+  // Lorry damage tracker — demo users + fleet
+  const transportPasswordHash = await bcrypt.hash("Driver1234!", 12);
+  const driver = await prisma.user.upsert({
+    where: { email: "driver@transport.example" },
+    update: {},
+    create: {
+      email: "driver@transport.example",
+      hashedPassword: transportPasswordHash,
+      name: "Dave Driver",
+      role: "TRANSPORT_DRIVER",
+      emailVerified: new Date(),
+    },
+  });
+  const manager = await prisma.user.upsert({
+    where: { email: "manager@transport.example" },
+    update: {},
+    create: {
+      email: "manager@transport.example",
+      hashedPassword: await bcrypt.hash("Manager1234!", 12),
+      name: "Mandy Manager",
+      role: "TRANSPORT_MANAGER",
+      emailVerified: new Date(),
+    },
+  });
+  console.log(`✅ Transport driver:  ${driver.email}`);
+  console.log(`✅ Transport manager: ${manager.email}`);
+
+  for (const lorry of [
+    { registration: "AB12 CDE", fleetNumber: "L-001", make: "DAF", model: "XF 480" },
+    { registration: "FG34 HIJ", fleetNumber: "L-002", make: "Volvo", model: "FH 460" },
+    { registration: "KL56 MNO", fleetNumber: "L-003", make: "Scania", model: "R 500" },
+  ]) {
+    await prisma.lorry.upsert({
+      where: { registration: lorry.registration },
+      update: {},
+      create: lorry,
+    });
+  }
+  console.log("✅ Demo lorries created");
+
   console.log("\n🎉 Seed complete!");
   console.log("\n📋 Login credentials:");
   console.log("   Owner:      owner@sherrifs.co.uk / Admin1234!");
   console.log("   Admin:      admin@sherrifs.co.uk / Admin1234!");
   console.log("   Instructor: sarah@sherrifs.co.uk / Instructor1!");
   console.log("   Member:     member@example.com / Member1234!");
+  console.log("   Driver:     driver@transport.example / Driver1234!");
+  console.log("   Mgr:        manager@transport.example / Manager1234!");
 }
 
 main()
