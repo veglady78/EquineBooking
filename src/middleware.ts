@@ -19,6 +19,7 @@ export default auth((req: NextRequest & { auth: { user?: { role?: string } } | n
     nextUrl.pathname.startsWith("/vouchers") ||
     nextUrl.pathname.startsWith("/profile") ||
     nextUrl.pathname.startsWith("/waiver");
+  const isLorryRoute = nextUrl.pathname.startsWith("/lorry-tracker");
   const isAuthRoute =
     nextUrl.pathname.startsWith("/login") ||
     nextUrl.pathname.startsWith("/register") ||
@@ -29,6 +30,12 @@ export default auth((req: NextRequest & { auth: { user?: { role?: string } } | n
   if (isAuthRoute && isLoggedIn) {
     if (userRole && ADMIN_ROLES.includes(userRole)) {
       return NextResponse.redirect(new URL("/admin/dashboard", nextUrl));
+    }
+    if (
+      userRole === "TRANSPORT_DRIVER" ||
+      userRole === "TRANSPORT_MANAGER"
+    ) {
+      return NextResponse.redirect(new URL("/lorry-tracker", nextUrl));
     }
     return NextResponse.redirect(new URL("/dashboard", nextUrl));
   }
@@ -47,6 +54,14 @@ export default auth((req: NextRequest & { auth: { user?: { role?: string } } | n
 
   // Protect member routes
   if (isMemberRoute && !isLoggedIn) {
+    return NextResponse.redirect(
+      new URL(`/login?callbackUrl=${nextUrl.pathname}`, nextUrl)
+    );
+  }
+
+  // Protect lorry tracker routes (any logged-in user can access; role gating
+  // for create/admin actions happens server-side in API + page handlers)
+  if (isLorryRoute && !isLoggedIn) {
     return NextResponse.redirect(
       new URL(`/login?callbackUrl=${nextUrl.pathname}`, nextUrl)
     );

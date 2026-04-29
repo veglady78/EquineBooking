@@ -15,6 +15,15 @@ enum Role {
   INSTRUCTOR
   ADMIN
   OWNER
+  TRANSPORT_DRIVER
+  TRANSPORT_MANAGER
+}
+
+enum DamageSeverity {
+  NONE
+  MINOR
+  MODERATE
+  SEVERE
 }
 
 enum RiderLevel {
@@ -129,6 +138,7 @@ model User {
   waivers       Waiver[]
   notifications NotificationPreference?
   auditActions  AuditLog[]             @relation("AuditActor")
+  lorryChecks   LorryWeeklyCheck[]     @relation("LorryCheckRecorder")
 }
 
 model Account {
@@ -530,4 +540,70 @@ model AuditLog {
   after      Json?
   ipAddress  String?
   createdAt  DateTime @default(now())
+}
+
+// =====================
+// LORRY DAMAGE TRACKER
+// =====================
+
+model Lorry {
+  id              String             @id @default(cuid())
+  registration    String             @unique
+  fleetNumber     String?            @unique
+  make            String?
+  model           String?
+  notes           String?            @db.Text
+  isActive        Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  weeklyChecks    LorryWeeklyCheck[]
+
+  @@index([isActive])
+}
+
+model LorryWeeklyCheck {
+  id            String              @id @default(cuid())
+  lorryId       String
+  lorry         Lorry               @relation(fields: [lorryId], references: [id], onDelete: Cascade)
+  recordedById  String
+  recordedBy    User                @relation("LorryCheckRecorder", fields: [recordedById], references: [id])
+
+  // Use ISO week so weekly audit trail groups cleanly
+  isoYear       Int
+  isoWeek       Int
+
+  recordedAt    DateTime            @default(now())
+  odometerKm    Int?
+  damageNotes   String?             @db.Text
+  severity      DamageSeverity      @default(NONE)
+  hasDamage     Boolean             @default(false)
+  location      String?
+
+  photos        LorryDamagePhoto[]
+
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@unique([lorryId, isoYear, isoWeek])
+  @@index([recordedAt])
+  @@index([recordedById])
+  @@index([hasDamage])
+}
+
+model LorryDamagePhoto {
+  id          String           @id @default(cuid())
+  checkId     String
+  check       LorryWeeklyCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+
+  // Stored as data URL (data:image/jpeg;base64,...) for MVP simplicity.
+  // Swap for object-storage URL when blob storage is wired up.
+  dataUrl     String           @db.Text
+  caption     String?
+  mimeType    String           @default("image/jpeg")
+  sizeBytes   Int?
+
+  createdAt   DateTime         @default(now())
+
+  @@index([checkId])
 }

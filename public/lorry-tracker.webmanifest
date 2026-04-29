@@ -1,0 +1,19 @@
+{
+  "name": "Lorry Damage Tracker",
+  "short_name": "Lorry Tracker",
+  "description": "Weekly lorry damage capture and audit trail.",
+  "start_url": "/lorry-tracker",
+  "scope": "/lorry-tracker",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fafaf9",
+  "theme_color": "#065f46",
+  "icons": [
+    {
+      "src": "/lorry-tracker-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
